@@ -1,5 +1,106 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Zyro Bot</title></head>
-<body><h3>Zyro Bot Webhook Active</h3></body>
-</html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f8f7f1">
+<meta name="description" content="Explore Zyro Bot’s Telegram tools for profiles, chat IDs, domain records and API latency.">
+<title>Zyro Bot · Telegram toolkit</title>
+<style>
+:root{--ink:#122f29;--paper:#f8f7f1;--green:#245f49;--lime:#d8f982;--line:#cdd3c8;font:16px/1.55 Inter,system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+
+*{box-sizing:border-box}
+body{margin:0}
+.wrap{max-width:1152px;margin:auto;padding:0 clamp(18px,5vw,68px)}
+a{color:inherit}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #3388bf;outline-offset:4px}
+header,footer,.actions,.brand,.sample-head,.links{display:flex;align-items:center;gap:16px}
+header,footer{justify-content:space-between;padding:20px 0;border-bottom:1px solid var(--line)}
+.brand{text-decoration:none;font-weight:800;gap:10px}
+.mark{background:var(--ink);color:var(--lime);width:35px;height:35px;display:grid;place-items:center;border-radius:10px;font:bold italic 25px/1 Georgia,serif}
+.links a,footer a{font-size:.9rem;text-underline-offset:4px}
+.hero{padding:clamp(48px,8vw,92px) 0;display:grid;align-items:center;grid-template-columns:1fr 1fr;gap:clamp(26px,6vw,78px)}
+.eyebrow,.sample-head,small{font:600 .75rem/1.4 'IBM Plex Mono',monospace;letter-spacing:.08em}
+.eyebrow{color:var(--green);text-transform:uppercase}
+.hero h1,h2{font-family:'DM Serif Display',Georgia,serif;font-weight:500;letter-spacing:-.055em;line-height:1.02}
+.hero h1{font-size:clamp(3rem,6.4vw,5.6rem);margin:12px 0 18px}
+.hero h1 em{color:var(--green);font-weight:400}
+.hero p{max-width:43ch;color:#465d51;font-size:1.06rem}
+.actions{flex-wrap:wrap;margin-top:26px}
+.primary{background:var(--ink);color:white;border-radius:9px;padding:12px 18px;text-decoration:none;font-weight:650}
+.primary:hover{background:var(--green)}
+.demo{background-color:#183f35;background-image:radial-gradient(#547564 1px,transparent 1px);background-size:16px 16px;color:white;border-radius:18px;padding:24px;box-shadow:0 6px 0 #dbe1d4}
+.sample-head{justify-content:space-between;color:#dbefcd;text-transform:uppercase;margin-bottom:24px}
+.sample-head span:last-child{color:var(--lime)}
+.outgoing,.incoming{padding:10px 16px;width:fit-content}
+.outgoing{margin:0 0 12px auto;background:var(--lime);color:var(--ink);border-radius:14px 14px 3px 14px}
+.incoming{background:#fffef6;color:var(--ink);border-radius:14px 14px 14px 3px;max-width:100%;min-width:76%}
+.incoming strong{display:block}
+.incoming dl{margin:8px 0}
+.incoming dt{font-size:.75rem;color:#54665b}
+.incoming dd{margin:0 0 6px;font: .92rem/1.5 monospace}
+section#commands{border-top:1px solid var(--line);padding:32px 0}
+h2{font-size:clamp(2.3rem,4vw,3.4rem);margin:4px 0 9px}
+.intro{color:#4e6156;margin:0 0 23px}
+.grid{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:10px}
+details{background:#fffef9;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+summary{padding:17px;display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary code{color:var(--green);font-weight:700;font-size:1rem;min-width:7ch}
+summary span{font-size:.94rem}
+summary::after{content:'+';margin-left:auto}
+details[open] summary::after{content:'−'}
+details p{margin:0;padding:0 17px 12px;color:#42574b}
+details button{margin:0 17px 15px;border:1px solid var(--line);border-radius:6px;background:#f0f4e8;padding:7px 11px;color:var(--ink);cursor:pointer}
+aside{border-left:3px solid var(--green);background:#e9efdf;padding:14px 18px;margin:22px 0}
+footer{border-bottom:0;border-top:1px solid var(--line);margin:12px 0;color:#41574c}
+button{font:inherit}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+[hidden]{display:none}
+
+@media(max-width:740px){.hero,.grid{grid-template-columns:1fr}
+.hero{padding:38px 0;gap:28px}
+.demo{max-width:520px}
+.hero h1{font-size:3.6rem}
+.links a{font-size:.85rem}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><a class="brand" href="#"><span class="mark" aria-hidden="true">Z</span>Zyro Bot</a><nav class="links" aria-label="Main"><a href="#commands">Command guide</a></nav></header>
+<main>
+<section class="hero" aria-labelledby="title">
+<div><span class="eyebrow">Telegram toolkit</span><h1 id="title">Telegram lookups<br><em>with Zyro Bot.</em></h1><p>Inspect a forwarded message, find a chat ID, or look up a domain’s DNS records from one Telegram conversation.</p><div class="actions"><a class="primary" href="/webhook?open=1">Open in Telegram ↗</a><a href="#commands">Explore commands ↓</a></div></div>
+<div class="demo" aria-label="Example Telegram conversation"><div class="sample-head"><span>Zyro Bot</span><span>Example reply</span></div><div class="outgoing"><code>/id</code></div><div class="incoming"><strong>Quick IDs</strong><dl><dt>User ID</dt><dd>123456789</dd><dt>Chat ID</dt><dd>-1001234567890</dd></dl></div></div>
+</section>
+<section id="commands" aria-labelledby="guide"><h2 id="guide">Command guide</h2><p class="intro">Choose a command for details and a copyable example.</p>
+<p id="launch" hidden>The Telegram link is temporarily unavailable. If you already have the bot open, send <code>/start</code>.</p>
+<div class="grid">
+<details><summary><code>/info</code><span>Inspect a profile</span></summary><p>Send on its own for your profile, or reply to a message for sender details. Account age is an estimate.</p><p><code>/info</code></p><button type="button" data-copy="/info" hidden>Copy command</button></details>
+<details><summary><code>/domain</code><span>Look up a domain</span></summary><p>Check registration dates, registrar and available A, AAAA, MX, NS and TXT records.</p><p><code>/domain example.com</code></p><button type="button" data-copy="/domain example.com" hidden>Copy command</button></details>
+<details><summary><code>/id</code><span>Find Telegram IDs</span></summary><p>Send in any chat for your user and chat IDs. Reply to a forwarded post to inspect its available origin IDs.</p><p><code>/id</code></p><button type="button" data-copy="/id" hidden>Copy command</button></details>
+<details><summary><code>/chat</code><span>Inspect this chat</span></summary><p>See the current conversation’s type, ID, username and member count when available.</p><p><code>/chat</code></p><button type="button" data-copy="/chat" hidden>Copy command</button></details>
+<details><summary><code>/ping</code><span>Measure latency</span></summary><p>See how long the bot takes to send a message and contact the Telegram API.</p><p><code>/ping</code></p><button type="button" data-copy="/ping" hidden>Copy command</button></details>
+<details><summary><code>/start</code><span>Open the main menu</span></summary><p>Open quick actions for your profile, a latency test and the command guide.</p><p><code>/start</code></p><button type="button" data-copy="/start" hidden>Copy command</button></details>
+<details><summary><code>/help</code><span>Read the in-chat guide</span></summary><p>Get examples for every command without leaving Telegram.</p><p><code>/help</code></p><button type="button" data-copy="/help" hidden>Copy command</button></details>
+</div>
+<aside><strong>Inspect a forward</strong><br>Forward a message to the bot in private chat. It shows the original user, group or channel when Telegram shares that information.</aside>
+</section></main>
+<footer><span>WikioApps · Zyro Bot</span><a href="#title">Back to top ↑</a></footer>
+<p class="sr" role="status" id="status"></p>
+</div>
+<script>
+if(new URLSearchParams(location.search).get('launch')==='unavailable') document.querySelector('#launch').hidden=false;
+for(const button of document.querySelectorAll('[data-copy]')){
+  if(!navigator.clipboard) continue;
+  button.hidden=false;
+  button.addEventListener('click',async()=>{
+    try{
+      await navigator.clipboard.writeText(button.dataset.copy);
+      button.textContent='Copied';
+      document.querySelector('#status').textContent=button.dataset.copy+' copied';
+    }catch{button.textContent='Select the command above to copy';}
+  });
+}
+</script></body></html>
