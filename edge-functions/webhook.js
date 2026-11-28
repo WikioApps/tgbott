@@ -106,7 +106,8 @@ async function tgApi(token, method, payload = {}) {
 
 async function getUserDc(token, uid) {
   const p = await tgApi(token, 'getUserProfilePhotos', { user_id: uid, offset: 0, limit: 1 });
-  if (!p?.total_count || !p.photos?.length) return 'Not available (no photo)';
+  if (!p) return 'Unavailable';
+  if (!p.total_count || !p.photos?.length) return 'No profile photo';
   const last = p.photos[0][p.photos[0].length - 1];
   return decodeDc(last?.file_id) || 'Unknown';
 }
@@ -114,7 +115,7 @@ async function getUserDc(token, uid) {
 const getChatDc = (c) =>
   c?.photo ? decodeDc(c.photo.big_file_id || c.photo.small_file_id) || 'Unknown' : 'Not available (no photo)';
 
-async function userCard(token, u, title = 'User Info') {
+async function userCard(token, u, title = 'Profile') {
   const name = [u.first_name, u.last_name].filter(Boolean).join(' ') || 'Unknown';
   const [dc, full] = await Promise.all([
     getUserDc(token, u.id),
@@ -124,16 +125,18 @@ async function userCard(token, u, title = 'User Info') {
     ['Name', esc(name)],
     ['ID', `<code>${u.id}</code>`],
     ['Username', u.username ? `@${esc(u.username)}` : 'None'],
-    ['Photo data center', `<code>${esc(dc)}</code>`],
     ['Account', u.is_bot ? 'Bot' : u.is_premium ? 'User · Premium' : 'User'],
-    ['Estimated join period', estAge(u.id)],
-    ['Profile', `<a href="tg://user?id=${u.id}">Open Link</a>`]
+    ['Profile', `<a href="tg://user?id=${u.id}">Open profile</a>`]
   ]);
   const bio = full?.bio ? `<blockquote expandable><b>Bio</b>\n${esc(full.bio)}</blockquote>` : '';
-  return card(title, body, bio);
+  const details = kv([
+    ['Photo data center', esc(dc)],
+    ['Joined (estimate)', estAge(u.id)]
+  ]);
+  return card(title, body, [bio, `<blockquote expandable><b>More details</b>\n${details}</blockquote>`].filter(Boolean).join('\n'));
 }
 
-async function chatCard(token, chatOrId, title = 'Chat Info', postId = null) {
+async function chatCard(token, chatOrId, title = 'Chat details', postId = null) {
   const id = typeof chatOrId === 'object' ? chatOrId.id : chatOrId;
   const fallback = typeof chatOrId === 'object' ? chatOrId : { id, type: 'unknown' };
   const [full, count] = await Promise.all([
@@ -146,7 +149,7 @@ async function chatCard(token, chatOrId, title = 'Chat Info', postId = null) {
     ['Title', esc(chatTitle)],
     ['ID', `<code>${c.id}</code>`],
     ['Type', esc(c.type || 'chat')],
-    ['Username', c.username ? `@${esc(c.username)}` : 'Private'],
+    ['Username', c.username ? `@${esc(c.username)}` : 'None'],
     ['Photo data center', `<code>${esc(getChatDc(c))}</code>`],
     ['Members', count !== null ? String(count) : 'Hidden'],
     ['Original Post', postId ? `<code>${postId}</code>` : null],
@@ -165,13 +168,12 @@ async function inspectForward(token, origin, idOnly = false, currentChatId = nul
         ['Chat ID', `<code>${currentChatId}</code>`]
       ]));
     }
-    return userCard(token, origin.sender_user, 'Forwarded User');
+    return userCard(token, origin.sender_user, 'Original sender');
   }
   if (origin.type === 'hidden_user') {
-    return card('Forwarded User', kv([
+    return card('Original sender', kv([
       ['Name', esc(origin.sender_user_name || 'Hidden')],
-      ['ID', 'Hidden by privacy settings'],
-      ['Photo data center', 'Not available']
+      ['ID', 'The sender keeps this private.']
     ]));
   }
   if (origin.type === 'channel' && origin.chat) {
@@ -183,7 +185,7 @@ async function inspectForward(token, origin, idOnly = false, currentChatId = nul
         ['Current Chat', `<code>${currentChatId}</code>`]
       ]));
     }
-    return chatCard(token, origin.chat, 'Forwarded Channel', origin.message_id);
+    return chatCard(token, origin.chat, 'Original channel', origin.message_id);
   }
   if (origin.type === 'chat' && origin.sender_chat) {
     if (idOnly) {
@@ -193,7 +195,7 @@ async function inspectForward(token, origin, idOnly = false, currentChatId = nul
         ['Current Chat', `<code>${currentChatId}</code>`]
       ]));
     }
-    return chatCard(token, origin.sender_chat, 'Forwarded Group');
+    return chatCard(token, origin.sender_chat, 'Original group');
   }
   return null;
 }
@@ -248,44 +250,61 @@ async function domainReport(domain) {
   if (mx.length) lines.push(`MX   :\n  ${mx.join('\n  ')}`);
   if (txt.length) lines.push(`TXT  :\n  ${txt.map((t) => t.slice(0, 100)).join('\n  ')}`);
 
-  const dnsBlock = lines.length ? `<blockquote expandable><b>DNS Records</b>\n${esc(lines.join('\n').slice(0, 2400))}</blockquote>` : '<i>No DNS answers available for this lookup.</i>';
+  const dnsBlock = lines.length ? `<blockquote expandable><b>DNS Records</b>\n${esc(lines.join('\n').slice(0, 2400))}</blockquote>` : '<i>No DNS records came back.</i>';
+  if (!rdapRes) {
+    return card('Domain report', `<b>Domain:</b> <code>${esc(domain)}</code>\nRegistration details weren’t available.`, dnsBlock);
+  }
   return card('Domain report', body, dnsBlock);
 }
 
-const menuButton = { text: 'Main menu', callback_data: 'ui:home' };
-const homeKb = { inline_keyboard: [
-  [{ text: 'My profile', callback_data: 'ui:me' }, { text: 'Test latency', callback_data: 'ui:ping' }],
-  [{ text: 'Command guide', callback_data: 'ui:help' }]
-] };
+const menuButton = { text: 'Back to menu', callback_data: 'ui:home' };
+const retryButton = { text: 'Check again', callback_data: 'ui:ping', style: 'primary' };
 const backKb = { inline_keyboard: [[menuButton]] };
+const pingKb = { inline_keyboard: [[retryButton], [menuButton]] };
+const homeKb = { inline_keyboard: [
+  [{ text: 'Show my ID', callback_data: 'ui:id', style: 'primary' },
+   { text: 'My profile', callback_data: 'ui:me' }],
+  [{ text: 'Check a domain', callback_data: 'ui:domain' },
+   { text: 'Check speed', callback_data: 'ui:ping' }],
+  [{ text: 'All commands', callback_data: 'ui:help' }]
+] };
 const domainKb = domain => ({
-  inline_keyboard: [[{ text: 'Refresh records', callback_data: domain.length <= 60 ? `dom:${domain}` : 'dom:' }, menuButton]]
+  inline_keyboard: [[{ text: 'Check again', style: 'primary', callback_data: domain.length <= 60 ? `dom:${domain}` : 'dom:' }], [menuButton]]
 });
 
 const homeText = (name, first) => card(name,
-  `Hi ${esc(first || 'there')}. Look up a Telegram profile, inspect a forwarded message, or check a domain.`,
-  '<i>Choose a tool below, or send /help for examples.</i>');
-
-// This static guide uses MarkdownV2. Dynamic reports use escaped HTML.
+  `Hi ${esc(first || 'there')}. What would you like to check?`,
+  '<i>You can also forward a message to me in private to see who sent it.</i>');
+const domainPrompt = card('Check a domain', 'In a private chat, just send the domain name. In a group, use:',
+  '<code>/domain example.com</code>');
 const guideText = [
-  '*Command guide*',
-  '',
   '*People and chats*',
-  '/info · View a profile or reply to inspect the sender',
-  '/id · Get copyable user and chat IDs',
-  '/chat · Inspect the current conversation',
+  '/id — Find a user or chat ID',
+  '/info — See a profile',
+  '/chat — See this chat’s details',
+  '>Reply to a message with /id or /info to look up the sender',
   '',
-  '*Network*',
-  '/domain · Look up registration dates and DNS records',
+  '*Domains and speed*',
+  '/domain — Check a domain’s registration and when it expires',
   '`/domain example.com`',
-  '/ping · Measure Telegram API response time',
+  '/ping — Check how fast Telegram replies',
   '',
-  '*Navigation*',
-  '/start · Main menu     /help · This guide',
-  '',
-  '>Forward a message in private chat to inspect its origin',
-  '>Telegram may hide the original sender'
+  '/start — Open the menu',
+  '/help — Show these commands'
 ].join('\n');
+
+function idResult(user, chatId, own) {
+  return {
+    text: card(own ? 'Your Telegram ID' : 'Sender’s Telegram ID',
+      `<code>${user.id}</code>`,
+      chatId === user.id ? '' : `\n<b>Chat ID</b>\n<code>${chatId}</code>`),
+    reply_markup: { inline_keyboard: [
+      [{ text: 'Copy user ID', copy_text: { text: String(user.id) }, style: 'primary' },
+       ...(chatId === user.id ? [] : [{ text: 'Copy chat ID', copy_text: { text: String(chatId) } }])],
+      [menuButton]
+    ] }
+  };
+}
 
 export async function onRequest(context) {
   const { request } = context;
@@ -303,16 +322,16 @@ export async function onRequest(context) {
     }
     if (url.searchParams.get('setup') === '1' && TOKEN) {
       const hookUrl = `${url.origin}/webhook`;
-      const res = await tgApi(TOKEN, 'setWebhook', { url: hookUrl, drop_pending_updates: true });
+      const res = await tgApi(TOKEN, 'setWebhook', { url: hookUrl, drop_pending_updates: false });
       const commands = await tgApi(TOKEN, 'setMyCommands', {
         commands: [
           { command: 'start', description: 'Open menu' },
           { command: 'help', description: 'Browse commands and examples' },
-          { command: 'info', description: 'User or forwarded info & DC' },
-          { command: 'chat', description: 'Group or channel info' },
-          { command: 'id', description: 'Quick ID lookup' },
-          { command: 'domain', description: 'Domain RDAP & DNS' },
-          { command: 'ping', description: 'Response speed' }
+          { command: 'info', description: 'See a profile or a forwarded message’s source' },
+          { command: 'chat', description: 'See this chat’s details' },
+          { command: 'id', description: 'Find a user or chat ID' },
+          { command: 'domain', description: 'Check a domain’s dates and DNS records' },
+          { command: 'ping', description: 'Check how fast Telegram replies' }
         ]
       });
       return new Response(JSON.stringify({ ok: Boolean(res && commands), webhook: hookUrl }), {
@@ -347,50 +366,37 @@ async function handleUpdate(TOKEN, NAME, update) {
     const chatId = cq.message?.chat?.id;
     const msgId = cq.message?.message_id;
 
+    await tgApi(TOKEN, 'answerCallbackQuery', { callback_query_id: cq.id });
+    if (!chatId || !msgId) return;
+    let reply = { parse_mode: 'HTML', reply_markup: backKb };
     if (d.startsWith('dom:')) {
       const domain = cleanDomain(d.slice(4) || cq.message?.text?.match(/^Domain: (\S+)$/m)?.[1]);
-      await tgApi(TOKEN, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Refreshing...' });
-      if (domain && chatId && msgId) {
-        await tgApi(TOKEN, 'editMessageText', {
-          chat_id: chatId,
-          message_id: msgId,
-          text: await domainReport(domain),
-          parse_mode: 'HTML',
-          link_preview_options: { is_disabled: true },
-          reply_markup: domainKb(domain)
-        });
-      }
+      if (!domain) return;
+      reply.text = await domainReport(domain);
+      reply.reply_markup = domainKb(domain);
+    } else if (d === 'ui:id') {
+      Object.assign(reply, idResult(cq.from, chatId, true));
     } else if (d === 'ui:me') {
-      await tgApi(TOKEN, 'answerCallbackQuery', { callback_query_id: cq.id });
-      await tgApi(TOKEN, 'editMessageText', {
-        chat_id: chatId,
-        message_id: msgId,
-        text: await userCard(TOKEN, cq.from, 'Your Info'),
-        parse_mode: 'HTML',
-        reply_markup: backKb
-      });
+      reply.text = await userCard(TOKEN, cq.from, 'Your profile');
+    } else if (d === 'ui:domain') {
+      reply.text = domainPrompt;
     } else if (d === 'ui:ping') {
-      await tgApi(TOKEN, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Testing...' });
-      const t0 = Date.now();
-      const measured = await tgApi(TOKEN, 'getMe');
-      const ms = Date.now() - t0;
-      await tgApi(TOKEN, 'editMessageText', {
-        chat_id: chatId,
-        message_id: msgId,
-        text: card('Speed Test', kv([['Telegram API', measured ? `<code>${ms} ms</code>` : 'Unavailable']])),
-        parse_mode: 'HTML',
-        reply_markup: { inline_keyboard: [[{ text: 'Test Again', callback_data: 'ui:ping' }, { text: 'Menu', callback_data: 'ui:home' }]] }
-      });
-    } else if (d === 'ui:home' || d === 'ui:help') {
-      await tgApi(TOKEN, 'answerCallbackQuery', { callback_query_id: cq.id });
-      await tgApi(TOKEN, 'editMessageText', {
-        chat_id: chatId,
-        message_id: msgId,
-        text: d === 'ui:help' ? guideText : homeText(NAME, cq.from?.first_name),
-        parse_mode: d === 'ui:help' ? 'MarkdownV2' : 'HTML',
-        reply_markup: d === 'ui:help' ? backKb : homeKb
-      });
+      const start = Date.now();
+      const ok = await tgApi(TOKEN, 'getMe');
+      reply.text = card('Response time', ok ? `Telegram replied in <b>${Date.now() - start} ms</b>.` : 'Telegram took too long to reply. Try again.');
+      reply.reply_markup = pingKb;
+    } else if (d === 'ui:help') {
+      reply.text = guideText;
+      reply.parse_mode = 'MarkdownV2';
+    } else if (d === 'ui:home') {
+      reply.text = homeText(NAME, cq.from?.first_name);
+      reply.reply_markup = homeKb;
+    } else {
+      return;
     }
+    await tgApi(TOKEN, 'editMessageText', {
+      chat_id: chatId, message_id: msgId, link_preview_options: { is_disabled: true }, ...reply
+    });
     return;
   }
 
@@ -399,6 +405,7 @@ async function handleUpdate(TOKEN, NAME, update) {
 
   const chatId = msg.chat.id;
   const text = (msg.text || '').trim();
+  const bareDomain = msg.chat.type === 'private' && !msg.forward_origin && !/\s/.test(text) ? cleanDomain(text) : null;
   const cmd = text.split(/\s+/)[0].split('@')[0].toLowerCase();
   const rep = msg.reply_to_message;
 
@@ -419,34 +426,38 @@ async function handleUpdate(TOKEN, NAME, update) {
         ['Current Chat', `<code>${chatId}</code>`]
       ]));
     } else {
-      const t = rep?.from || msg.from;
-      out = card('Quick IDs', kv([['User ID', `<code>${t.id}</code>`], ['Chat ID', `<code>${chatId}</code>`]]));
+      const user = rep?.from || msg.from;
+      if (user) await tgApi(TOKEN, 'sendMessage', {
+        chat_id: chatId, parse_mode: 'HTML', ...idResult(user, chatId, !rep)
+      });
+      return;
     }
-    if (out) await tgApi(TOKEN, 'sendMessage', { chat_id: chatId, text: out, parse_mode: 'HTML' });
+    if (out) await tgApi(TOKEN, 'sendMessage', { chat_id: chatId, text: out, parse_mode: 'HTML', reply_markup: backKb });
   } else if (cmd === '/info') {
     let out = null;
     if (rep?.forward_origin) out = await inspectForward(TOKEN, rep.forward_origin, false, chatId);
     else if (rep?.sender_chat) out = await chatCard(TOKEN, rep.sender_chat, 'Channel Info');
-    else out = await userCard(TOKEN, rep?.from || msg.from, rep ? 'User Info' : 'Your Info');
+    else out = await userCard(TOKEN, rep?.from || msg.from, rep ? 'Profile' : 'Your profile');
     if (out) await tgApi(TOKEN, 'sendMessage', { chat_id: chatId, text: out, parse_mode: 'HTML' });
   } else if (cmd === '/chat') {
     await tgApi(TOKEN, 'sendMessage', {
       chat_id: chatId,
-      text: await chatCard(TOKEN, chatId, 'Chat Info'),
+      text: await chatCard(TOKEN, msg.chat, 'Chat details'),
       parse_mode: 'HTML'
     });
-  } else if (cmd === '/domain') {
-    const domain = cleanDomain(text.split(/\s+/).slice(1).join(' '));
+  } else if (cmd === '/domain' || bareDomain) {
+    const domain = bareDomain || cleanDomain(text.split(/\s+/).slice(1).join(' '));
     if (!domain) {
       await tgApi(TOKEN, 'sendMessage', {
         chat_id: chatId,
-        text: 'Send a domain like: <code>/domain wikram.in</code>',
+        text: domainPrompt,
+        reply_markup: backKb,
         parse_mode: 'HTML'
       });
     } else {
       const sent = await tgApi(TOKEN, 'sendMessage', {
         chat_id: chatId,
-        text: `<code>Checking ${esc(domain)}...</code>`,
+        text: `Looking up <b>${esc(domain)}</b>…`,
         parse_mode: 'HTML'
       });
       const report = await domainReport(domain);
@@ -465,7 +476,7 @@ async function handleUpdate(TOKEN, NAME, update) {
     const t0 = Date.now();
     const sent = await tgApi(TOKEN, 'sendMessage', {
       chat_id: chatId,
-      text: '<code>Checking speed...</code>',
+      text: 'Checking how fast Telegram replies…',
       parse_mode: 'HTML'
     });
     const msgMs = Date.now() - t0;
@@ -476,14 +487,18 @@ async function handleUpdate(TOKEN, NAME, update) {
       await tgApi(TOKEN, 'editMessageText', {
         chat_id: chatId,
         message_id: sent.message_id,
-        text: card('Speed Test', kv([['Message Speed', `<code>${msgMs} ms</code>`], ['Telegram API', measured ? `<code>${apiMs} ms</code>` : 'Unavailable']])),
+        text: card('Response time', kv([['Send a message', `<code>${msgMs} ms</code>`], ['Ask Telegram', measured ? `<code>${apiMs} ms</code>` : 'Unavailable']])),
         parse_mode: 'HTML',
-        reply_markup: { inline_keyboard: [[{ text: 'Test Again', callback_data: 'ui:ping' }]] }
+        reply_markup: pingKb
       });
     }
   } else if (msg.forward_origin && msg.chat.type === 'private') {
     const out = await inspectForward(TOKEN, msg.forward_origin, false, chatId);
     if (out) await tgApi(TOKEN, 'sendMessage', { chat_id: chatId, text: out, parse_mode: 'HTML' });
+  } else if (msg.chat.type === 'private' && text) {
+    await tgApi(TOKEN, 'sendMessage', {
+      chat_id: chatId, text: 'Tap a button below, or forward a message to see who sent it.',
+      reply_markup: homeKb
+    });
   }
-
 }
