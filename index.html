@@ -76,13 +76,29 @@ footer { color: var(--muted); border-top: 1px solid var(--line); font-size: .85r
   .enhanced .desktop { display: none }
   .sent,.reply { max-width: 100% }
 }
+
+.live { margin: 24px 0; border: 1px solid var(--line); background: white; border-radius: 14px; padding: clamp(16px,4vw,30px) }
+.live h2 { margin: 0 0 8px; letter-spacing: -.04em }
+.live p { color: var(--muted); margin: 6px 0 12px }
+.live input,.live button { padding: 10px 14px; font: inherit; border: 1px solid #8c9ab2; border-radius: 8px }
+.live input { min-width: 0; width: min(100%,360px) }
+.live button { background: var(--blue); color: white; border-color: var(--blue); font-weight: 650 }
+.live form label { display: block; margin-bottom: 5px; font-weight: 650 }
+.live form div { display: flex; flex-wrap: wrap; gap: 8px }
+.live dl { display: grid; grid-template-columns: minmax(7em,auto) 1fr; gap: 6px 16px }
+.live dd { margin: 0; overflow-wrap: anywhere }
+.live dt { font-weight: 650 }
+.live li { overflow-wrap: anywhere; margin: 5px 0 }
 </style>
 </head>
 <body>
-<header><a class="brand" href="./"><span class="mark" aria-hidden="true">W</span>WikioApps</a><a href="#commands">Command guide</a></header>
+<header><a class="brand" href="./"><span class="mark" aria-hidden="true">W</span>WikioApps</a><a href="#service">Status &amp; specs</a></header>
 <main>
 <section class="intro"><div><h1>Zyro Bot</h1><p>Find your Telegram ID, see who sent a forwarded message, or check when a domain expires.</p></div><a class="open" href="/webhook?open=1">Open in Telegram <span aria-hidden="true">↗</span></a></section>
 <p id="launch" role="status" hidden>The bot link didn’t open. Try again in a moment, or send /start if you already have the chat open.</p>
+<section class="live" id="lookup"><h2>Look up a domain</h2>
+<form id="domain-form"><label for="domain-name">Domain or website URL</label><div><input id="domain-name" name="domain" placeholder="example.com" required maxlength="2500" autocapitalize="none" spellcheck="false"><button>Check records</button></div></form>
+<p id="lookup-status" role="status"></p><div id="lookup-result"></div><noscript>To run a lookup, send /domain example.com in Telegram.</noscript></section>
 <section class="workspace" id="commands" aria-label="Command guide">
 <nav aria-label="Choose a command"><h2 id="choose">Commands</h2><select class="mobile" aria-labelledby="choose">
 <option value="id">Find an ID · /id</option>
@@ -91,6 +107,7 @@ footer { color: var(--muted); border-top: 1px solid var(--line); font-size: .85r
 <option value="domain">Check a domain · /domain</option>
 <option value="ping">Check speed · /ping</option>
 <option value="start">Open the menu · /start</option>
+<option value="dc">Data centers · /dc</option>
 <option value="help">See all commands · /help</option>
 </select><div class="desktop">
 <a href="#id" data-command="id">Find an ID<code>/id</code></a>
@@ -99,6 +116,7 @@ footer { color: var(--muted); border-top: 1px solid var(--line); font-size: .85r
 <a href="#domain" data-command="domain">Check a domain<code>/domain</code></a>
 <a href="#ping" data-command="ping">Check speed<code>/ping</code></a>
 <a href="#start" data-command="start">Open the menu<code>/start</code></a>
+<a href="#dc" data-command="dc">Data centers<code>/dc</code></a>
 <a href="#help" data-command="help">See all commands<code>/help</code></a>
 </div></nav><div class="examples">
 <article id="id" aria-labelledby="title-id"><h2 id="title-id">Find an ID</h2>
@@ -114,7 +132,7 @@ footer { color: var(--muted); border-top: 1px solid var(--line); font-size: .85r
 <article id="chat" aria-labelledby="title-chat"><h2 id="title-chat">Check a chat</h2>
 <p class="hint">Use this inside the group you want to check. You’ll see its ID, name and member count when available.</p><div class="example">
 <div class="example-head"><span class="avatar" aria-hidden="true">Z</span><strong>Zyro Bot</strong><small>Chat example</small></div>
-<div class="thread"><div class="sent"><code>/chat</code></div><div class="reply"><h3>Chat details</h3><p><b>Title:</b> Weekend plans</p><p><b>ID:</b> <code>-1001234567890</code></p><p><b>Members:</b> 18</p></div></div></div>
+<div class="thread"><div class="sent"><code>/chat</code></div><div class="reply"><h3>Chat details</h3><p><b>Name</b> Weekend plans</p><p><b>ID:</b> <code>-1001234567890</code></p><p><b>Members:</b> 18</p></div></div></div>
 <div class="tools"><button hidden type="button" data-copy="/chat">Copy command</button><span role="status"></span></div></article>
 <article id="domain" aria-labelledby="title-domain"><h2 id="title-domain">Check a domain</h2>
 <p class="hint">In private, send the domain name on its own. In a group, use the command below. Expand DNS records in the reply to see the full list.</p><div class="example">
@@ -131,6 +149,10 @@ footer { color: var(--muted); border-top: 1px solid var(--line); font-size: .85r
 <div class="example-head"><span class="avatar" aria-hidden="true">Z</span><strong>Zyro Bot</strong><small>Chat example</small></div>
 <div class="thread"><div class="sent"><code>/start</code></div><div class="reply"><h3>Zyro Bot</h3><p>Hi Sam. What would you like to check?</p></div></div></div>
 <div class="tools"><button hidden type="button" data-copy="/start">Copy command</button><span role="status"></span></div></article>
+<article id="dc" aria-labelledby="title-dc"><h2 id="title-dc">Data centers</h2>
+<p class="hint">Telegram gives bots a user ID, but keeps the account’s data center private.</p>
+<div class="example"><div class="example-head"><strong>Zyro Bot</strong><small>Chat example</small></div><div class="thread"><div class="sent"><code>/dc</code></div><div class="reply"><h3>Telegram data centers</h3><p>A photo’s storage location cannot tell us where the account is hosted.</p></div></div></div>
+<div class="tools"><button type="button" hidden data-copy="/dc">Copy command</button><span role="status"></span></div></article>
 <article id="help" aria-labelledby="title-help"><h2 id="title-help">See all commands</h2>
 <p class="hint">Open the short guide inside Telegram. Tap a command to use it in the chat.</p><div class="example">
 <div class="example-head"><span class="avatar" aria-hidden="true">Z</span><strong>Zyro Bot</strong><small>Chat example</small></div>
@@ -138,6 +160,9 @@ footer { color: var(--muted); border-top: 1px solid var(--line); font-size: .85r
 <div class="tools"><button hidden type="button" data-copy="/help">Copy command</button><span role="status"></span></div></article>
 </div></section>
 <p class="note"><strong>Checking a forward?</strong> Forward the original message to Zyro Bot in a private chat. Telegram may hide the sender’s ID if they keep their name private.</p>
+<section class="live" id="service"><h2>Status &amp; specs</h2><p>Check the connection from this page to the bot.</p>
+<button type="button" id="check-status">Check connection</button><p role="status" id="service-result"></p>
+<details><summary>Hosting details</summary><dl><dt>Runtime</dt><dd>Tencent EdgeOne Edge Functions</dd><dt>CPU time limit</dt><dd>200 ms per invocation, excluding network waits</dd><dt>Request body limit</dt><dd>1 MB</dd><dt>Function package limit</dt><dd>5 MB</dd><dt>Server RAM &amp; disk</dt><dd>Not exposed to this function</dd></dl><a href="https://pages.edgeone.ai/document/edge-functions">EdgeOne’s published limits</a></details></section>
 </main>
 <footer><span>WikioApps</span><a href="https://github.com/WikioApps/tgbott">Source on GitHub</a></footer>
 <script>
@@ -180,5 +205,65 @@ for (const button of document.querySelectorAll('[data-copy]')) {
   });
 }
 document.querySelector('#launch').hidden = new URLSearchParams(location.search).get('launch') !== 'unavailable';
+const byId = id => document.getElementById(id);
+const element = (tag, text) => {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+};
+async function readEndpoint(query) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch('/webhook?' + new URLSearchParams(query), {cache:'no-store', signal:controller.signal});
+    if (!(response.headers.get('content-type') || '').includes('application/json')) throw Error('The webhook did not return a response. Check the EdgeOne deployment.');
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || 'The lookup failed. Please try again.');
+    return data;
+  } catch (error) {
+    if (error.name === 'AbortError') throw Error('The connection timed out. Try again in a moment.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+byId('domain-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button'), output = byId('lookup-result'), status = byId('lookup-status');
+  button.disabled = true; output.replaceChildren(); status.textContent = 'Checking registration and DNS…';
+  try {
+    const r = await readEndpoint({domain: byId('domain-name').value.trim()});
+    status.textContent = 'Results for ' + r.host;
+    const reg = r.registration;
+    if (reg.note) output.append(element('p', reg.note));
+    else {
+      const fields = document.createElement('dl');
+      for (const [key,label] of Object.entries({domain:'Registered name',registrar:'Registrar',created:'Registered',updated:'Updated',expires:'Expires',statuses:'Registry status',dnssec:'DNSSEC',nameservers:'Registry nameservers'}))
+        if (reg[key]) fields.append(element('dt',label),element('dd',reg[key]));
+      output.append(fields);
+    }
+    output.append(element('h3','DNS records for ' + r.host));
+    const records = document.createElement('ul');
+    for (const row of r.records) {
+      const values = row.answers.map(a => a.value + (Number.isInteger(a.ttl) ? ' (TTL ' + a.ttl + 's)' : ''));
+      const note = row.total > values.length ? ' · Showing ' + values.length + ' of ' + row.total : '';
+      const value = row.status === 3 ? 'Name not found' : row.status !== 0 ? 'Lookup failed' : values.join(', ') || 'No record';
+      records.append(element('li', row.type + ' — ' + value + note));
+    }
+    output.append(records);
+  } catch (error) { status.textContent = error.message; }
+  finally { button.disabled = false; }
+});
+byId('check-status').addEventListener('click', async event => {
+  const button = event.currentTarget, status = byId('service-result');
+  button.disabled = true; status.textContent = 'Checking…';
+  const start = performance.now();
+  try {
+    const result = await readEndpoint({status:'1'});
+    status.textContent = 'EdgeOne replied in ' + Math.round(performance.now() - start) + ' ms including the Telegram check. ' +
+      (result.telegram ? 'Telegram connected as @' + result.username + '.' : 'Telegram could not confirm the bot. Check the deployment token and try again.');
+  } catch { status.textContent = 'The webhook could not be reached. Check the EdgeOne deployment.'; }
+  finally { button.disabled = false; }
+});
 </script>
 </body></html>
