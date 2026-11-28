@@ -150,8 +150,8 @@ footer { color: var(--muted); border-top: 1px solid var(--line); font-size: .85r
 <div class="thread"><div class="sent"><code>/start</code></div><div class="reply"><h3>Zyro Bot</h3><p>Hi Sam. What would you like to check?</p></div></div></div>
 <div class="tools"><button hidden type="button" data-copy="/start">Copy command</button><span role="status"></span></div></article>
 <article id="dc" aria-labelledby="title-dc"><h2 id="title-dc">Data centers</h2>
-<p class="hint">Telegram gives bots a user ID, but keeps the account’s data center private.</p>
-<div class="example"><div class="example-head"><strong>Zyro Bot</strong><small>Chat example</small></div><div class="thread"><div class="sent"><code>/dc</code></div><div class="reply"><h3>Telegram data centers</h3><p>A photo’s storage location cannot tell us where the account is hosted.</p></div></div></div>
+<p class="hint">Send /dc to check your profile photo. Reply to a photo, video or document with /dc to find the data center for that file.</p>
+<div class="example"><div class="example-head"><strong>Zyro Bot</strong><small>Chat example</small></div><div class="thread"><div class="sent"><code>/dc</code></div><div class="reply"><h3>Photo storage</h3><p><b>Photo data center</b> DC 4</p><p>This is where Telegram stores the photo.</p></div></div></div>
 <div class="tools"><button type="button" hidden data-copy="/dc">Copy command</button><span role="status"></span></div></article>
 <article id="help" aria-labelledby="title-help"><h2 id="title-help">See all commands</h2>
 <p class="hint">Open the short guide inside Telegram. Tap a command to use it in the chat.</p><div class="example">
@@ -241,6 +241,11 @@ byId('domain-form').addEventListener('submit', async event => {
       for (const [key,label] of Object.entries({domain:'Registered name',registrar:'Registrar',created:'Registered',updated:'Updated',expires:'Expires',statuses:'Registry status',dnssec:'DNSSEC',nameservers:'Registry nameservers'}))
         if (reg[key]) fields.append(element('dt',label),element('dd',reg[key]));
       output.append(fields);
+      if (reg.source) {
+        const source = element('a', reg.provider);
+        source.href = reg.source;
+        output.append(source);
+      }
     }
     output.append(element('h3','DNS records for ' + r.host));
     const records = document.createElement('ul');

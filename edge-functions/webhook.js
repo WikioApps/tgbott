@@ -22,14 +22,14 @@ const domainKeys = d => keyboard([btn('Refresh records',d.length <= 60 ? 'dom:'+
 const commands = [
   ['start','Open the menu'], ['help','Show commands and examples'], ['info','Look up a profile or a forward'],
   ['chat','Show details about this chat'], ['id','Copy a user or chat ID'], ['domain','Check registration and DNS records'],
-  ['ping','Measure Telegram response time'], ['dc','See what Telegram shares about data centers']
+  ['ping','Measure Telegram response time'], ['dc','Find the storage DC of a photo or file']
 ].map(([command,description])=>({command,description}));
 const dcNote = 'Telegram does not share the account’s data center with bots. A photo’s storage location cannot tell us where the account is hosted.';
-const dcText = card('Telegram data centers', md(dcNote));
+
 const greeting = (name,first) => card(name, md('Hi '+(first || 'there')+'. What would you like to check?'),
   lines(md('• Tap Show my ID to copy your number.'),md('• Send a domain name to check its records.'),md('• Forward a message here in private to see who sent it.')));
 const help = card('What can I check?',
-  lines(bold('People and chats'),md('/id — Copy your ID or the sender’s ID in a reply.'),md('/info — See a profile or the source of a forward.'),md('/chat — Show this chat’s details.'),md('/dc — What Telegram shares about data centers.')),
+  lines(bold('People and chats'),md('/id — Copy your ID or the sender’s ID in a reply.'),md('/info — See a profile or the source of a forward.'),md('/chat — Show this chat’s details.'),md('/dc — Reply to a file for its storage DC, or check your profile photo.')),
   lines(bold('Domains and speed'),md('/domain — See registration dates and DNS records.'),mono('/domain example.com'),md('/ping — Time a request to Telegram.')),
   lines(bold('Using the bot'),md('/start — Open the menu.'),md('/help — Show this guide.'),md('Add me to a group for a chat summary. In a channel I need permission to post.')));
 const prompt = card('Check a domain',md('Send a domain in private, or use this command in a group:'),mono('/domain example.com'));
@@ -60,11 +60,69 @@ async function tg(token, method, payload = {}) {
 
 const who = u => [u?.first_name,u?.last_name].filter(Boolean).join(' ');
 const handle = u => u?.username ? '@'+u.username : null;
+// Bot API file IDs are opaque. Recognize the v2/v4 storage header only;
+// an unfamiliar layout should produce no number, never an account location.
+function fileDc(id) {
+  if (typeof id !== 'string' || id.length > 4096 || !/^[\w-]+$/.test(id)) return null;
+  try {
+    const bytes = atob(id.replace(/-/g,'+').replace(/_/g,'/'));
+    const raw = [];
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes.charCodeAt(i);
+      if (b) raw.push(b);
+      else {
+        const count = bytes.charCodeAt(++i);
+        if (!count || raw.length + count > 4096) return null;
+        for (let j = 0; j < count; j++) raw.push(0);
+      }
+    }
+    if (raw.length < 17 || ![2,4].includes(raw.at(-1))) return null;
+    const view = new DataView(Uint8Array.from(raw).buffer);
+    const type = view.getUint32(0,true) & ~(1 << 25);
+    const dc = view.getInt32(4,true);
+    return type <= 17 && dc >= 1 && dc <= 5 ? dc : null;
+  } catch { return null; }
+}
+
+function attachedFile(msg) {
+  const photo = list(msg?.photo).at(-1);
+  if (photo) return photo.file_id;
+  for (const kind of ['video','document','animation','audio','voice','video_note','sticker']) {
+    if (msg?.[kind]?.file_id) return msg[kind].file_id;
+  }
+  return null;
+}
+
+async function photoStorage(token, target, full) {
+  const chat = full === undefined ? await tg(token,'getChat',{chat_id:target.id}) : full;
+  let id = chat?.photo?.big_file_id || chat?.photo?.small_file_id;
+  if (!id && target.id > 0) {
+    const photos = await tg(token,'getUserProfilePhotos',{user_id:target.id,limit:1});
+    id = list(photos?.photos?.[0]).at(-1)?.file_id;
+  }
+  const dc = fileDc(id);
+  return dc ? 'DC '+dc : id ? 'Unknown file format' : 'No accessible photo';
+}
+
+async function dcReport(token,msg,reply,origin) {
+  const file = attachedFile(reply) || attachedFile(msg.external_reply);
+  if (file) {
+    const dc = fileDc(file);
+    return card('Media storage',row('File data center',dc ? 'DC '+dc : 'Unknown file format'),md(dcNote));
+  }
+  const target = origin ? origin.sender_user || origin.sender_chat || origin.chat :
+    (reply || msg).sender_chat || (reply || msg).from || msg.chat;
+  if (!target) return card('Photo storage',md('Telegram hid the original sender. Reply to a photo or file to check its storage DC.'));
+  return card('Photo storage', row('Photo for',target.title || who(target) || String(target.id)),
+    row('Photo data center',await photoStorage(token,target)),md(dcNote),
+    md('Reply to a photo, video or document with /dc to check that file instead.'));
+}
+
 async function profile(token,u,title) {
   const full = await tg(token,'getChat',{chat_id:u.id});
   return card(title, lines(row('Name',who(u)),idRow('User ID',u.id),row('Username',handle(u)),
     row('Account',u.is_bot ? 'Bot' : u.is_premium ? 'Telegram Premium' : 'Telegram user'),
-    row('Language',u.language_code),row('Data center','Not shared by Telegram')),
+    row('Language',u.language_code),row('Photo storage',await photoStorage(token,u,full))),
     full?.bio && block('Bio\n'+limit(full.bio,500)),
     '[Open profile](tg://user?id='+Number(u.id)+')');
 }
@@ -72,6 +130,7 @@ async function profile(token,u,title) {
 async function chatInfo(token,chat,title,role) {
   const [full,count] = await Promise.all([tg(token,'getChat',{chat_id:chat.id}),tg(token,'getChatMemberCount',{chat_id:chat.id})]);
   const c = {...chat,...full};
+  const photoDc = fileDc(c.photo?.big_file_id) || fileDc(c.photo?.small_file_id);
   const additional = lines(row('Other usernames',list(c.active_usernames).filter(n=>n!==c.username).slice(0,8).map(n=>'@'+n).join(', ')),
     idRow('Linked chat ID',c.linked_chat_id),row('Topics',c.is_forum ? 'On' : null),
     row('Slow mode',c.slow_mode_delay ? c.slow_mode_delay+' seconds' : null),
@@ -81,6 +140,7 @@ async function chatInfo(token,chat,title,role) {
     row('Sticker set',c.sticker_set_name), row('Bot role',role?.status),
     role?.status==='administrator' && row('Bot permissions',Object.entries(role).filter(([k,v])=>k.startsWith('can_') && v===true).map(([k])=>k.slice(4).replaceAll('_',' ')).join(', ')));
   return card(title,lines(row('Name',c.title || who(c)),idRow('Chat ID',c.id),row('Type',c.type),
+    row('Chat photo storage',photoDc ? 'DC '+photoDc : null),
     row('Username',handle(c)),row('Members',c.type==='private' ? null : count)),additional,
     c.description && block('About\n'+limit(c.description,500)));
 }
@@ -118,30 +178,59 @@ async function dnsRecord(host,type) {
   const answers = list(data?.Answer).filter(a=>a?.type===types[type] && typeof a.data==='string');
   return {type,status:data?.Status ?? null,answers:answers.slice(0,12).map(a=>({value:limit(a.data,320),ttl:a.TTL})),total:answers.length};
 }
-async function registration(host) {
-  const parts=host.split('.');
-  const end=Date.now()+7000;
-  for(let i=0;i<Math.min(parts.length-1,4);i++) {
-    const domain=parts.slice(i).join('.');
-    const remaining=end-Date.now();
-    if(remaining<=0) return {note:'The registry took too long to reply.'};
-    const {status,data} = await readJson('https://rdap.org/domain/'+domain,{headers:{Accept:'application/rdap+json'},redirect:'follow'},Math.min(remaining,5000));
-    if(status===404) continue;
-    if(!data || data.objectClassName!=='domain' || data.ldhName?.toLowerCase().replace(/\.$/,'')!==domain)
-      return {note:status===429?'The registry is busy. Try again later.':'Registration details are unavailable right now.'};
+const isoDay = value => typeof value === 'string' && Number.isFinite(Date.parse(value))
+  ? new Date(value).toISOString().slice(0,10) : null;
+const verifiedDomain = (name,host) => {
+  const d = typeof name === 'string' && hostname(name);
+  return d && (host === d || host.endsWith('.'+d)) ? d : null;
+};
+
+async function registryRecord(host) {
+  const parts = host.split('.');
+  // IANA's .IN delegation lists NIXI as the authoritative RDAP service.
+  const inRegistry = parts.at(-1) === 'in';
+  const base = inRegistry ? 'https://rdap.nixiregistry.in/rdap/domain/' : 'https://rdap.org/domain/';
+  const deadline = Date.now()+4700;
+  let note = 'No registration record was returned for the names checked.';
+  for (let i=0; i<Math.min(parts.length-1,4); i++) {
+    const domain = parts.slice(i).join('.');
+    const source = base+domain;
+    const remaining = deadline-Date.now();
+    if (remaining<=0) return {note:'The registry took too long to reply.'};
+    const {status,data} = await readJson(source,{headers:{Accept:'application/rdap+json, application/json'},redirect:'follow'},remaining);
+    if (status===404) continue;
+    const returned = verifiedDomain(data?.ldhName || data?.unicodeName,host);
+    if (!returned || returned!==domain || (data.objectClassName && data.objectClassName!=='domain')) {
+      note = status===429 ? 'The registry is busy. Try again later.' : 'The registry did not return a matching record.';
+      break;
+    }
     const registrar=list(data.entities).find(e=>list(e?.roles).includes('registrar'));
-    const field = key => list(registrar?.vcardArray?.[1]).find(v=>v?.[0]===key)?.[3];
-    const event = name => {
-      const value=list(data.events).find(e=>e?.eventAction===name)?.eventDate;
-      return value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString().slice(0,10) : null;
-    };
-    return {domain,registrar:limit(field('fn') || field('org') || registrar?.handle,140),
+    const field=key=>list(registrar?.vcardArray?.[1]).find(v=>v?.[0]===key)?.[3];
+    const event=key=>isoDay(list(data.events).find(e=>e?.eventAction===key)?.eventDate);
+    return {domain,source,provider:inRegistry?'NIXI registry':'Registry via RDAP.org',
+      registrar:limit(field('fn') || field('org') || registrar?.handle,140),
       created:event('registration'),updated:event('last changed'),expires:event('expiration'),
       statuses:list(data.status).slice(0,10).map(v=>limit(v,48)).join(', '),
       dnssec:typeof data.secureDNS?.delegationSigned==='boolean' ? (data.secureDNS.delegationSigned?'Signed':'Unsigned') : null,
       nameservers:list(data.nameservers).map(n=>n?.ldhName).filter(Boolean).slice(0,8).join(', ')};
   }
-  return {note:'No registration record was returned for the names checked.'};
+  return {note};
+}
+
+async function registration(host) {
+  const registry = await registryRecord(host);
+  if (registry.domain && (registry.created || registry.expires || registry.registrar)) return registry;
+  const source = 'https://who-dat.as93.net/'+host;
+  const {data} = await readJson(source,{headers:{Accept:'application/json'}},4200);
+  const domain = verifiedDomain(data?.domain,host);
+  if (data?.isRegistered===true && domain) {
+    return {domain,source,provider:'Who Dat ('+(data.meta?.source==='whois'?'WHOIS':'registration lookup')+')',
+      registrar:limit(data.registrar?.name,140),created:isoDay(data.dates?.created),updated:isoDay(data.dates?.updated),
+      expires:isoDay(data.dates?.expires),statuses:list(data.status).slice(0,10).map(v=>limit(v,48)).join(', '),
+      dnssec:data.dnssec?.signed===true?'Signed':null,
+      nameservers:list(data.nameservers).map(n=>n?.name).filter(Boolean).slice(0,8).join(', ')};
+  }
+  return registry.domain ? registry : {note:registry.note+' The backup lookup also returned no usable record.'};
 }
 async function lookup(host) {
   const [reg,...records]=await Promise.all([registration(host),...Object.keys(types).map(t=>dnsRecord(host,t))]);
@@ -161,7 +250,7 @@ function domainText(result) {
   return card('Domain report',bold('Domain:')+' '+mono(result.host),
     r.note ? md(r.note) : lines(...regFields(r).map(([k,v])=>row(k,v))),
     bold('DNS records for '+result.host)+'\n'+block(result.records.map(dnsLine).join('\n')),
-    '[Registration source](https://rdap.org/domain/'+(r.domain || result.host)+')');
+    r.source && '['+md(r.provider)+']('+r.source+')');
 }
 
 const json = (value,status=200) => new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
@@ -198,7 +287,7 @@ export async function onRequest(context) {
       const menuSaved=await tg(token,'setMyCommands',{commands});
       return json({ok:Boolean(registered && menuSaved),webhook,commands_registered:Boolean(menuSaved)});
     }
-    return json({alive:true,runtime:'edgeone'});
+    return json({alive:true,runtime:'edgeone',version:'dc-rdap-2'});
   }
   if(request.method==='POST' && token) {
     try {
@@ -262,7 +351,7 @@ async function handleUpdate(token,name,u) {
   const origin=reply?.forward_origin || msg.external_reply?.origin;
   if(command==='/start') return say(greeting(name,msg.from?.first_name),home);
   if(command==='/help') return say(help,back);
-  if(command==='/dc') return say(dcText,back);
+  if(command==='/dc') return say(await dcReport(token,msg,reply,origin),back);
   if(command==='/chat') return say(await chatInfo(token,c,'Chat details'),back);
   if(command==='/id' || command==='/info') {
     if(origin) return say(await forward(token,origin,command==='/id',c.id),back);
