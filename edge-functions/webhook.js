@@ -1,24 +1,42 @@
+// Style only bot-authored English. Slash commands, link targets and returned data stay literal.
+const letters = Array.from('ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀѕᴛᴜᴠᴡxʏᴢ');
+const caps = text => String(text).replace(/\/[a-z][a-z0-9_]*|[a-z]/gi, token =>
+  token.startsWith('/') ? token : letters[token.toLowerCase().charCodeAt(0) - 97]);
 const md = value => String(value ?? '').replace(/([\\_*\[\]()~\x60>#+\-=|{}.!])/g, '\\$1');
 const mono = value => '\x60' + String(value).replace(/([\\\x60])/g, '\\$1') + '\x60';
 const bold = value => '*' + md(value) + '*';
-const row = (label, value) => value == null || value === '' ? '' : bold(label) + '  ' + md(value);
-const idRow = (label, id) => id == null ? '' : bold(label) + '  ' + mono(id);
+const copy = text => md(caps(text));
+const label = text => bold(caps(text));
+const row = (label, value) => value == null || value === '' ? '' : bold(caps(label)) + '  ' + md(value);
+const idRow = (label, id) => id == null ? '' : bold(caps(label)) + '  ' + mono(id);
 const lines = (...parts) => parts.filter(Boolean).join('\n');
-const card = (title, ...parts) => [bold(title), ...parts.filter(Boolean)].join('\n\n');
+const icons = {
+  'Your profile':'🪪', 'Sender profile':'🪪', 'Original sender':'🪪', 'Sender':'🪪',
+  'Your Telegram ID':'🪪', 'Sender’s Telegram ID':'🪪', 'Forwarded user':'🪪',
+  'Original chat':'💬', 'Original channel':'📣', 'Chat details':'💬', 'Forwarded chat':'💬', 'Sender chat':'💬',
+  'Forwarded message':'↪️', 'Message source':'↪️', 'Domain report':'🌐', 'Check a domain':'🌐',
+  'Response time':'⚡', 'Photo storage':'🖼️', 'Media storage':'📁', 'What can I check?':'📋',
+  'What would you like to check?':'📋'
+};
+const card = (title, ...parts) => [(icons[title] || '👋') + ' ' + label(title), ...parts.filter(Boolean)].join('\n\n');
 const limit = (s, n) => Array.from(String(s ?? '')).slice(0, n).join('');
 const block = text => '**' + String(text).split('\n').map(line => '>' + md(line)).join('\n') + '||';
 const list = value => Array.isArray(value) ? value : [];
 const time = n => Number.isSafeInteger(n) && n > 0
   ? '![' + md(new Date(n * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC') + '](tg://time?unix=' + n + '&format=wDT)' : '';
-const menu = {text:'Back to menu', callback_data:'ui:home'};
-const btn = (text, data, primary = false) => ({text, callback_data:data, ...(primary ? {style:'primary'} : {})});
+const btn = (icon, title, data, style) => ({
+  text: icon + ' ' + caps(title), callback_data: data, ...(style && {style})
+});
+const menu = btn('‹','Menu','ui:home');
 const keyboard = (...rows) => ({inline_keyboard:rows});
 const back = keyboard([menu]);
-const home = keyboard([btn('Show my ID','ui:id',true),btn('My profile','ui:me')],
-  [btn('This chat','ui:chat'),btn('Check a domain','ui:domain')],
-  [btn('Check speed','ui:ping'),btn('All commands','ui:help')]);
-const pingKeys = keyboard([btn('Check again','ui:ping',true)],[menu]);
-const domainKeys = d => keyboard([btn('Refresh records',d.length <= 60 ? 'dom:'+d : 'dom:',true)],[menu]);
+const home = keyboard(
+  [btn('🪪','My ID','ui:id','primary'),btn('👤','My profile','ui:me')],
+  [btn('💬','This chat','ui:chat'),btn('🌐','Domain','ui:domain')],
+  [btn('⚡','Speed','ui:ping'),btn('📋','Help','ui:help')]
+);
+const pingKeys = keyboard([btn('↻','Check again','ui:ping','primary')],[menu]);
+const domainKeys = d => keyboard([btn('↻','Refresh records',d.length <= 60 ? 'dom:'+d : 'dom:','primary')],[menu]);
 const commands = [
   ['start','Open the menu'], ['help','Show commands and examples'], ['info','Look up a profile or a forward'],
   ['chat','Show details about this chat'], ['id','Copy a user or chat ID'], ['domain','Check registration and DNS records'],
@@ -26,13 +44,14 @@ const commands = [
 ].map(([command,description])=>({command,description}));
 const dcNote = 'Telegram does not share the account’s data center with bots. A photo’s storage location cannot tell us where the account is hosted.';
 
-const greeting = (name,first) => card(name, md('Hi '+(first || 'there')+'. What would you like to check?'),
-  lines(md('• Tap Show my ID to copy your number.'),md('• Send a domain name to check its records.'),md('• Forward a message here in private to see who sent it.')));
+const greeting = (name,first) => card(name,
+  copy('Hi ') + md(first || caps('there')) + copy('! What would you like to check?'),
+  copy('Tap My ID to copy your number. Send a domain to see its records, or forward a message here to see who sent it.'));
 const help = card('What can I check?',
-  lines(bold('People and chats'),md('/id — Copy your ID or the sender’s ID in a reply.'),md('/info — See a profile or the source of a forward.'),md('/chat — Show this chat’s details.'),md('/dc — Reply to a file for its storage DC, or check your profile photo.')),
-  lines(bold('Domains and speed'),md('/domain — See registration dates and DNS records.'),mono('/domain example.com'),md('/ping — Time a request to Telegram.')),
-  lines(bold('Using the bot'),md('/start — Open the menu.'),md('/help — Show this guide.'),md('Add me to a group for a chat summary. In a channel I need permission to post.')));
-const prompt = card('Check a domain',md('Send a domain in private, or use this command in a group:'),mono('/domain example.com'));
+  lines(label('🪪 People and chats'),copy('/id — Copy a user or chat ID.'),copy('/info — Check a profile or a forward.'),copy('/chat — Get this chat’s details.'),copy('/dc — Reply to a file to check its storage DC.')),
+  lines(label('🌐 Domains and speed'),copy('/domain — Check dates and DNS records.'),mono('/domain example.com'),copy('/ping — Check how fast Telegram replies.')),
+  lines(label('📋 Menu'),copy('/start — Open the menu.'),copy('/help — Show this guide.')));
+const prompt = card('Check a domain',copy('Send a domain in private, or use this command in a group:'),mono('/domain example.com'));
 
 async function readJson(url, options = {}, ms = 4500) {
   let timer;
@@ -108,14 +127,14 @@ async function dcReport(token,msg,reply,origin) {
   const file = attachedFile(reply) || attachedFile(msg.external_reply);
   if (file) {
     const dc = fileDc(file);
-    return card('Media storage',row('File data center',dc ? 'DC '+dc : 'Unknown file format'),md(dcNote));
+    return card('Media storage',row('File data center',dc ? 'DC '+dc : 'Unknown file format'),copy(dcNote));
   }
   const target = origin ? origin.sender_user || origin.sender_chat || origin.chat :
     (reply || msg).sender_chat || (reply || msg).from || msg.chat;
-  if (!target) return card('Photo storage',md('Telegram hid the original sender. Reply to a photo or file to check its storage DC.'));
+  if (!target) return card('Photo storage',copy('Telegram hid the original sender. Reply to a photo or file to check its storage DC.'));
   return card('Photo storage', row('Photo for',target.title || who(target) || String(target.id)),
-    row('Photo data center',await photoStorage(token,target)),md(dcNote),
-    md('Reply to a photo, video or document with /dc to check that file instead.'));
+    row('Photo data center',await photoStorage(token,target)),copy(dcNote),
+    copy('Reply to a photo, video or document with /dc to check that file instead.'));
 }
 
 async function profile(token,u,title) {
@@ -123,8 +142,8 @@ async function profile(token,u,title) {
   return card(title, lines(row('Name',who(u)),idRow('User ID',u.id),row('Username',handle(u)),
     row('Account',u.is_bot ? 'Bot' : u.is_premium ? 'Telegram Premium' : 'Telegram user'),
     row('Language',u.language_code),row('Photo storage',await photoStorage(token,u,full))),
-    full?.bio && block('Bio\n'+limit(full.bio,500)),
-    '[Open profile](tg://user?id='+Number(u.id)+')');
+    full?.bio && block(caps('Bio')+'\n'+limit(full.bio,500)),
+    '['+caps('Open profile')+'](tg://user?id='+Number(u.id)+')');
 }
 
 async function chatInfo(token,chat,title,role) {
@@ -142,23 +161,23 @@ async function chatInfo(token,chat,title,role) {
   return card(title,lines(row('Name',c.title || who(c)),idRow('Chat ID',c.id),row('Type',c.type),
     row('Chat photo storage',photoDc ? 'DC '+photoDc : null),
     row('Username',handle(c)),row('Members',c.type==='private' ? null : count)),additional,
-    c.description && block('About\n'+limit(c.description,500)));
+    c.description && block(caps('About')+'\n'+limit(c.description,500)));
 }
 
 function ids(user,chatId,own) {
-  const keys = [{text:'Copy user ID',copy_text:{text:String(user.id)},style:'primary'}];
-  if (chatId !== user.id) keys.push({text:'Copy chat ID',copy_text:{text:String(chatId)}});
+  const keys = [{text:'📋 '+caps('Copy user ID'),copy_text:{text:String(user.id)},style:'success'}];
+  if (chatId !== user.id) keys.push({text:'📋 '+caps('Copy chat ID'),copy_text:{text:String(chatId)}});
   return {text:card(own?'Your Telegram ID':'Sender’s Telegram ID',mono(user.id),chatId!==user.id && idRow('Chat ID',chatId)),reply_markup:keyboard(keys,[menu])};
 }
 async function forward(token,o,brief,chatId) {
-  const meta = lines(o.date && bold('Originally sent')+'  '+time(o.date),row('Signed by',o.author_signature));
+  const meta = lines(o.date && label('Originally sent')+'  '+time(o.date),row('Signed by',o.author_signature));
   const source = o.chat || o.sender_chat;
   let body;
-  if (o.type==='hidden_user') body=card('Original sender',row('Name',o.sender_user_name),md('The sender keeps their ID private.'));
+  if (o.type==='hidden_user') body=card('Original sender',row('Name',o.sender_user_name),copy('The sender keeps their ID private.'));
   else if(o.type==='user' && o.sender_user) body=brief ? card('Forwarded user',row('Name',who(o.sender_user)),idRow('User ID',o.sender_user.id)) : await profile(token,o.sender_user,'Original sender');
   else if(source) body=brief ? card('Forwarded chat',row('Name',source.title),idRow('Chat ID',source.id)) : await chatInfo(token,source,o.type==='channel'?'Original channel':'Original chat');
-  else body=card('Forwarded message',md('Telegram did not include the original sender.'));
-  const link=o.type==='channel' && source?.username && o.message_id ? '[Open original post](https://t.me/'+source.username+'/'+Number(o.message_id)+')' : '';
+  else body=card('Forwarded message',copy('Telegram did not include the original sender.'));
+  const link=o.type==='channel' && source?.username && o.message_id ? '['+caps('Open original post')+'](https://t.me/'+source.username+'/'+Number(o.message_id)+')' : '';
   return lines(body,meta,idRow('Original post ID',o.message_id),brief && idRow('Current chat',chatId),link);
 }
 
@@ -247,9 +266,9 @@ function dnsLine(r) {
 }
 function domainText(result) {
   const r=result.registration;
-  return card('Domain report',bold('Domain:')+' '+mono(result.host),
-    r.note ? md(r.note) : lines(...regFields(r).map(([k,v])=>row(k,v))),
-    bold('DNS records for '+result.host)+'\n'+block(result.records.map(dnsLine).join('\n')),
+  return card('Domain report',label('Domain:')+' '+mono(result.host),
+    r.note ? copy(r.note) : lines(...regFields(r).map(([k,v])=>row(k,v))),
+    bold(caps('DNS records for ')+result.host)+'\n'+block(result.records.map(dnsLine).join('\n')),
     r.source && '['+md(r.provider)+']('+r.source+')');
 }
 
@@ -287,7 +306,7 @@ export async function onRequest(context) {
       const menuSaved=await tg(token,'setMyCommands',{commands});
       return json({ok:Boolean(registered && menuSaved),webhook,commands_registered:Boolean(menuSaved)});
     }
-    return json({alive:true,runtime:'edgeone',version:'dc-rdap-2'});
+    return json({alive:true,runtime:'edgeone',version:'smallcaps-1'});
   }
   if(request.method==='POST' && token) {
     try {
@@ -314,7 +333,7 @@ async function handleUpdate(token,name,u) {
     if(!msg?.chat || !msg.message_id) return;
     let text,keys=back;
     if(d.startsWith('dom:')) {
-      const host=hostname(d.slice(4) || msg.text?.match(/^Domain:?\s+([^\s]+)$/m)?.[1]);
+      const host=hostname(d.slice(4) || msg.text?.match(/^(?:Domain|ᴅᴏᴍᴀɪɴ):?[^\S\n]+(\S+)$/m)?.[1]);
       if(!host) return;
       text=domainText(await lookup(host));keys=domainKeys(host);
     } else if(d==='ui:id') {
@@ -326,7 +345,7 @@ async function handleUpdate(token,name,u) {
     else if(d==='ui:home') {text=greeting(name,cb.from.first_name);keys=home;}
     else if(d==='ui:ping') {
       const start=Date.now(), ok=await tg(token,'getMe');
-      text=card('Response time',md(ok?'Telegram replied in '+(Date.now()-start)+' ms.':'Telegram did not reply in time.'));keys=pingKeys;
+      text=card('Response time',copy(ok?'Telegram replied in '+(Date.now()-start)+' ms.':'Telegram did not reply in time.'));keys=pingKeys;
     } else return;
     await tg(token,'editMessageText',{chat_id:msg.chat.id,message_id:msg.message_id,text,reply_markup:keys,parse_mode:'MarkdownV2',link_preview_options:{is_disabled:true}});
     return;
@@ -358,14 +377,14 @@ async function handleUpdate(token,name,u) {
     const source=(reply || msg).sender_chat || (!reply && c.type==='channel' ? c : null);
     if(source) return say(command==='/id' ? card('Sender chat',idRow('Sender chat ID',source.id),idRow('Current chat',c.id)) : await chatInfo(token,source,'Sender chat'),back);
     const user=(reply || msg).from;
-    if(!user) return say(card('Sender',md('Telegram didn’t include a sender for this message.')),back);
+    if(!user) return say(card('Sender',copy('Telegram didn’t include a sender for this message.')),back);
     if(command==='/info') return say(await profile(token,user,reply?'Sender profile':'Your profile'),back);
     const info=ids(user,c.id,!reply);
     return say(info.text,info.reply_markup);
   }
   if(command==='/ping') {
     const start=Date.now();
-    const sent=await say(md('Checking Telegram…'));
+    const sent=await say(copy('Checking Telegram…'));
     const sentMs=Date.now()-start, t=Date.now(), ok=await tg(token,'getMe');
     const result=card('Response time',lines(row('Send a message',sent?sentMs+' ms':'Unavailable'),row('Ask Telegram',ok?(Date.now()-t)+' ms':'Unavailable')));
     if(sent?.message_id) return tg(token,'editMessageText',{chat_id:c.id,message_id:sent.message_id,text:result,parse_mode:'MarkdownV2',reply_markup:pingKeys});
@@ -374,6 +393,6 @@ async function handleUpdate(token,name,u) {
   const host=hostname(command==='/domain'?args.join(' '):privateChat?text:'');
   if(host) return say(domainText(await lookup(host)),domainKeys(host));
   if(command==='/domain') return say(prompt,back);
-  if(privateChat && (msg.photo || msg.video || msg.document || msg.audio || msg.voice || msg.sticker)) return say(card('Message source',md('Telegram didn’t include a forward label. Use Forward on the original message to check its source.')),back);
-  if(privateChat && text) return say(card('What would you like to check?',md('Pick a button or forward a message to see its source.')),home);
+  if(privateChat && (msg.photo || msg.video || msg.document || msg.audio || msg.voice || msg.sticker)) return say(card('Message source',copy('Telegram didn’t include a forward label. Use Forward on the original message to check its source.')),back);
+  if(privateChat && text) return say(card('What would you like to check?',copy('Pick a button or forward a message to see its source.')),home);
 }
