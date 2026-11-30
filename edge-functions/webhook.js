@@ -287,26 +287,28 @@ export async function onRequest(context) {
   const request=context.request;
   if(request.method==='GET') {
     const url=new URL(request.url), q=url.searchParams;
+    const origin=context.publicOrigin || url.origin;
+    const isShiprr=context.runtime==='shiprr';
     if(q.has('domain')) {
       const host=hostname(q.get('domain'));
       return host ? json(await lookup(host)) : json({error:'Enter a domain such as example.com.'},400);
     }
     if(q.get('status')==='1') {
       const me=token && await tg(token,'getMe');
-      return json({runtime:'EdgeOne Edge Functions',telegram:Boolean(me),name:me?.first_name || null,username:me?.username || null});
+      return json({runtime:isShiprr?'Shiprr (Bun)':'EdgeOne Edge Functions',telegram:Boolean(me),name:me?.first_name || null,username:me?.username || null});
     }
     if(q.get('open')==='1') {
       const me=token && await tg(token,'getMe');
-      return Response.redirect(me?.username && /^\w+$/.test(me.username) ? 'https://t.me/'+me.username : url.origin+'/?launch=unavailable#commands',302);
+      return Response.redirect(me?.username && /^\w+$/.test(me.username) ? 'https://t.me/'+me.username : origin+'/?launch=unavailable#commands',302);
     }
     if(q.get('setup')==='1') {
       if(!token) return json({ok:false,error:'BOT_TOKEN is missing.'},503);
-      const webhook=url.origin+'/webhook';
+      const webhook=origin+'/webhook';
       const registered=await tg(token,'setWebhook',{url:webhook,drop_pending_updates:false,allowed_updates:['message','channel_post','my_chat_member','callback_query']});
       const menuSaved=await tg(token,'setMyCommands',{commands});
       return json({ok:Boolean(registered && menuSaved),webhook,commands_registered:Boolean(menuSaved)});
     }
-    return json({alive:true,runtime:'edgeone',version:'smallcaps-1'});
+    return json({alive:true,runtime:isShiprr?'shiprr':'edgeone',version:'smallcaps-1'});
   }
   if(request.method==='POST' && token) {
     try {

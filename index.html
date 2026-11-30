@@ -162,7 +162,7 @@ footer { color: var(--muted); border-top: 1px solid var(--line); font-size: .85r
 <p class="note"><strong>Checking a forward?</strong> Forward the original message to Zyro Bot in a private chat. Telegram may hide the sender’s ID if they keep their name private.</p>
 <section class="live" id="service"><h2>Status &amp; specs</h2><p>Check the connection from this page to the bot.</p>
 <button type="button" id="check-status">Check connection</button><p role="status" id="service-result"></p>
-<details><summary>Hosting details</summary><dl><dt>Runtime</dt><dd>Tencent EdgeOne Edge Functions</dd><dt>CPU time limit</dt><dd>200 ms per invocation, excluding network waits</dd><dt>Request body limit</dt><dd>1 MB</dd><dt>Function package limit</dt><dd>5 MB</dd><dt>Server RAM &amp; disk</dt><dd>Not exposed to this function</dd></dl><a href="https://pages.edgeone.ai/document/edge-functions">EdgeOne’s published limits</a></details></section>
+<details id="hosting-details"><summary>Hosting details</summary><dl><dt>Runtime</dt><dd>Tencent EdgeOne Edge Functions</dd><dt>CPU time limit</dt><dd>200 ms per invocation, excluding network waits</dd><dt>Request body limit</dt><dd>1 MB</dd><dt>Function package limit</dt><dd>5 MB</dd><dt>Server RAM &amp; disk</dt><dd>Not exposed to this function</dd></dl><a href="https://pages.edgeone.ai/document/edge-functions">EdgeOne’s published limits</a></details></section>
 </main>
 <footer><span>WikioApps</span><a href="https://github.com/WikioApps/tgbott">Source on GitHub</a></footer>
 <script>
@@ -216,7 +216,7 @@ async function readEndpoint(query) {
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
     const response = await fetch('/webhook?' + new URLSearchParams(query), {cache:'no-store', signal:controller.signal});
-    if (!(response.headers.get('content-type') || '').includes('application/json')) throw Error('The webhook did not return a response. Check the EdgeOne deployment.');
+    if (!(response.headers.get('content-type') || '').includes('application/json')) throw Error('The webhook did not return a response. Check the app deployment.');
     const data = await response.json();
     if (!response.ok) throw Error(data.error || 'The lookup failed. Please try again.');
     return data;
@@ -265,9 +265,9 @@ byId('check-status').addEventListener('click', async event => {
   const start = performance.now();
   try {
     const result = await readEndpoint({status:'1'});
-    status.textContent = 'EdgeOne replied in ' + Math.round(performance.now() - start) + ' ms including the Telegram check. ' +
+    status.textContent = result.runtime + ' replied in ' + Math.round(performance.now() - start) + ' ms including the Telegram check. ' +
       (result.telegram ? 'Telegram connected as @' + result.username + '.' : 'Telegram could not confirm the bot. Check the deployment token and try again.');
-  } catch { status.textContent = 'The webhook could not be reached. Check the EdgeOne deployment.'; }
+  } catch { status.textContent = 'The webhook could not be reached. Check the app deployment.'; }
   finally { button.disabled = false; }
 });
 </script>
