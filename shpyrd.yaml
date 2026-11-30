@@ -1,0 +1,8 @@
+project: oracle-tgbot
+build:
+  strategy: dockerfile
+processes:
+  web:
+    command: ["bun", "run", "/app/deploy/shiprr.js"]
+    healthCheck:
+      path: /health
